@@ -1,0 +1,96 @@
+#include <WiFiNINA.h>
+
+// Wi-Fi network name and password
+char ssid[] = "Manshant's S25";
+char pass[] = "mmmmmmmm";
+
+// Creating a web server on port 80
+WiFiServer server(80);
+
+// Three Leds are connected to these particular pins 
+const int livingLED = 12;
+const int bathroomLED = 11;
+const int closetLED = 10;
+
+void setup() {
+
+  // Set all LEDs pins as a output pins
+  pinMode(livingLED, OUTPUT);
+  pinMode(bathroomLED, OUTPUT);
+  pinMode(closetLED, OUTPUT);
+
+// Start serial monitor
+  Serial.begin(9600);
+
+// Keep trying to connect again and again untill Wi-Fi is connected
+  while (WiFi.begin(ssid, pass) != WL_CONNECTED) {
+    delay(5000);
+    Serial.println("Connecting to WiFi...");
+  }
+
+// Display the information about the connection
+  Serial.println("WiFi connected");
+  Serial.print("Arduino IP: ");
+  Serial.println(WiFi.localIP());
+
+// Start the web server 
+  server.begin();
+}
+
+void loop() {
+
+// Checking that the device has coneccted to arduino web server or not
+  WiFiClient client = server.available();
+
+// continue only when a client is connected
+  if (client) {
+
+// Read the request sent by the webpage
+    String request = client.readStringUntil('\r');
+    client.flush();
+
+// If the living room button is selected,then toggle the living room LED ON or OFF
+    if (request.indexOf("/living") >= 0) {
+      digitalWrite(livingLED, !digitalRead(livingLED));
+    }
+
+// If the  bathroom button is selected,then toggle the living room LED ON or OFF
+    if (request.indexOf("/bathroom") >= 0) {
+      digitalWrite(bathroomLED, !digitalRead(bathroomLED));
+    }
+
+// If the closet button is selected,then toggle the living room LED ON or OFF
+    if (request.indexOf("/closet") >= 0) {
+      digitalWrite(closetLED, !digitalRead(closetLED));
+    }
+
+// Send a successful response to the webpage 
+    client.println("HTTP/1.1 200 OK");
+    client.println("Content-Type: text/html");
+    client.println();
+
+    // Start the HTML Webpage
+    client.println("<html>");
+    client.println("<body>");
+
+    // Webpage heading 
+    client.println("<h1>Arduino Light Control</h1>");
+
+    // Button to control the living room LED
+    client.println("<a href='/living'><button>Living Room</button></a>");
+    // Button to control the bathroom LED
+    client.println("<a href='/bathroom'><button>Bathroom</button></a>");
+    // Button to control the closet LED
+    client.println("<a href='/closet'><button>Closet</button></a>");
+
+    // To close the HTML webpage
+    client.println("</body>");
+    client.println("</html>");
+
+// A short period of time given to browser to receive the response
+    delay(1);
+
+    // To close the connection
+    client.stop();
+  }
+}
