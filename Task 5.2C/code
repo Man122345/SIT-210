@@ -1,0 +1,50 @@
+import tkinter as tk // Library used to create the GUI
+import RPi.GPIO as GPIO // library used to control the rasberry pi GPIO pins
+
+// GPIO pin is connected to LED
+LED_PIN = 18
+
+GPIO.setmode(GPIO.BCM) // use the BCM pin numbering
+GPIO.setup(LED_PIN, GPIO.OUT) // set LED pin as output
+
+// create PWM with 1000 Hz frequency 
+pwm = GPIO.PWM(LED_PIN, 1000)
+
+// start PWM with zero percent brightness 
+pwm.start(0)
+
+def set_brightness(value): // to change LED brightness
+    pwm.ChangeDutyCycle(float(value)) // to change the PWM duty cycle based on slider value
+
+def cleanup(): // to safely close the program
+    pwm.stop() // stop PWM
+    GPIO.cleanup() // Reset GPIO pins
+    root.destroy() // close the GUI window
+
+// to create the GUI window 
+root = tk.Tk()
+root.title("LED Brightness Controller") // title of the window
+root.geometry("400x250")  // set the size 
+
+// to create the heading
+label = tk.Label(root, text="LED Brightness", font=("Arial", 18))
+label.pack(pady=20)
+
+// to create the slidder to control brightness
+brightness = tk.Scale(
+    root,
+    from_=0,
+    to=100,
+    orient=tk.HORIZONTAL,
+    length=300,
+    command=set_brightness
+)
+brightness.pack()
+// to create exit button
+button = tk.Button(root, text="Exit", command=cleanup)
+button.pack(pady=20)
+
+root.protocol("WM_DELETE_WINDOW", cleanup) // run cleanup when the window is closed
+
+// start the GUI
+root.mainloop()
