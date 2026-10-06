@@ -1,0 +1,112 @@
+#include <Wire.h>
+#include <BH1750.h>
+
+// Create object for the BH1750 sensor 
+BH1750 lightSensor;
+
+// Sensor and switch pins
+int PIR_PIN = 2;
+int SWITCH_PIN = 3;
+
+// LED pins
+int LED1_PIN = 6;
+int LED2_PIN = 7;
+
+// Below this value, the area is considered dark
+const float DARK_THRESHOLD = 50.0;
+
+// Flags set by the interrupt functions
+volatile bool motionDetected = false;
+volatile bool switchPressed = false;
+
+// Runs when motion is detected
+void motionISR() {
+  motionDetected = true;
+}
+
+// Runs when the switch is pressed
+void switchISR() {
+  switchPressed = true;
+}
+
+void setup() {
+  // Start serial monitor 
+  Serial.begin(9600);
+
+  Wire.begin();
+
+  // start the light sensor 
+  lightSensor.begin();
+
+// set PIR sensor as input 
+  pinMode(PIR_PIN, INPUT);
+
+  // use internal pull-up resistor for switch
+  pinMode(SWITCH_PIN, INPUT_PULLUP);
+
+// set LEDs as Outputs
+  pinMode(LED1_PIN, OUTPUT);
+  pinMode(LED2_PIN, OUTPUT);
+
+  // Run motionISR when PIR detects motion
+  attachInterrupt(digitalPinToInterrupt(PIR_PIN), motionISR, RISING);
+
+  // Run switchISR when switch is pressed
+  attachInterrupt(digitalPinToInterrupt(SWITCH_PIN), switchISR, FALLING);
+}
+
+void loop() {
+
+  // Check if the PIR detected motion
+  if (motionDetected) {
+
+    // reset the motion flag
+    motionDetected = false;
+
+
+// to read the current light level 
+    float lightLevel = lightSensor.readLightLevel();
+
+
+// To display the light level in serial monitor 
+    Serial.print("Motion detected. Light level: ");
+    Serial.print(lightLevel);
+    Serial.println(" lx");
+
+    // Turn the lights on only when it is dark
+    if (lightLevel < DARK_THRESHOLD) {
+
+      // Turn both LEDs ON
+      digitalWrite(LED1_PIN, HIGH);
+      digitalWrite(LED2_PIN, HIGH);
+
+      Serial.println("Motion Detected in Dark - Light ON");
+
+// Keep Lights ON for 3 seconds
+      delay(3000);
+
+      digitalWrite(LED1_PIN, LOW);
+      digitalWrite(LED2_PIN, LOW);
+
+    } else {
+
+      // keep lights OFF when there is enough light
+      Serial.println("It is not dark - Light remains OFF");
+    }
+  }
+
+  // Check if the switch was pressed
+  if (switchPressed) {
+    // reset the switch flag
+    switchPressed = false;
+
+// Turn both LEDs ON
+    digitalWrite(LED1_PIN, HIGH);
+    digitalWrite(LED2_PIN, HIGH);
+
+    Serial.println("Slider switch activated - Lights ON");
+  }
+}
+
+
+
