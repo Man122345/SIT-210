@@ -1,0 +1,277 @@
+#include <WiFiNINA.h> // library used to connect the arduino to Wifi
+#include <PubSubClient.h> // library used for MQTT communication
+
+// Wifi credentials 
+const char* ssid = "Manshant's S25";
+const char* password = "mmmmmmmm";
+
+
+// MQTT broker address and port 
+const char* mqttServer = "broker.emqx.io";
+const int mqttPort = 1883;
+
+// MQTT topics which are used for WAVE and PAT messages
+const char* waveTopic = "ES/Wave";
+const char* patTopic  = "ES/Pat";
+
+// name sent with MQTT message 
+const char* myName = "Manshant";
+
+
+// Pins configartion
+
+// ultrasonic sensor pins 
+const int trigPin = 12;
+const int echoPin = 11;
+
+// led pins
+const int led1 = 9;
+const int led2 = 8;
+
+
+// MQTT objects
+// create wifi connection for MQTT
+WiFiClient wifiClient;
+PubSubClient mqttClient(wifiClient);
+
+
+// Timing setting
+// store the time for last detection 
+unsigned long lastDetection = 0;
+
+// minimum delay between the detection 
+const unsigned long detectionDelay = 2000;
+
+
+
+// Ultrasonic function used to measure the distance 
+
+float getDistance() {
+
+// make sure that the trigger starts the LOW
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+
+// send a short ultrasonic pulse
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+
+// stop the pulse
+  digitalWrite(trigPin, LOW);
+
+// measure the time taken by the echo
+  long duration = pulseIn(echoPin, HIGH, 30000);
+
+// return -1 if no echo is received 
+  if (duration == 0) {
+    return -1;
+  }
+
+// convert echo time distance in centimeters
+  float distance = duration * 0.0343 / 2;
+
+  return distance;
+}
+
+
+
+// MQTT callback
+// this function will run when a message is received 
+void mqttCallback(char* topic, byte* payload, unsigned int length) {
+
+// display the topic of received message 
+  Serial.print("Message received on: ");
+  Serial.println(topic);
+
+// display the received message 
+  Serial.print("Message: ");
+
+  for (unsigned int i = 0; i < length; i++) {
+    Serial.print((char)payload[i]);
+  }
+
+  Serial.println();
+
+  //  check if Wave message was received 
+  if (strcmp(topic, waveTopic) == 0) {
+
+// turn on both the LEDs
+    digitalWrite(led1, HIGH);
+    digitalWrite(led2, HIGH);
+
+    Serial.println("WAVE received -> LEDs ON");
+  }
+
+  //  check if Pat message received
+  else if (strcmp(topic, patTopic) == 0) {
+
+    digitalWrite(led1, LOW);
+    digitalWrite(led2, LOW);
+
+    Serial.println("PAT received -> LEDs OFF");
+  }
+}
+
+
+// Connect MQTT
+
+void reconnectMQTT() {
+// keep trying untill the connection is successfull 
+  while (!mqttClient.connected()) {
+
+    Serial.print("Connecting to MQTT...");
+
+    // Generate a unique client ID
+    String clientID = "Nano33IoT-";
+    clientID += String(random(0xffff), HEX);
+
+// try to connect to MQTT broker 
+    if (mqttClient.connect(clientID.c_str())) {
+
+      Serial.println("connected!");
+
+      // Subscribe to both topics
+      mqttClient.subscribe(waveTopic);
+      mqttClient.subscribe(patTopic);
+
+      Serial.println("Subscribed to:");
+      Serial.println("ES/Wave");
+      Serial.println("ES/Pat");
+
+    } 
+    else {
+
+// display the connection error 
+      Serial.print("Failed, state = ");
+      Serial.println(mqttClient.state());
+
+// wait before trying again
+      delay(2000);
+    }
+  }
+}
+
+
+
+// Setup funciton
+void setup() {
+
+// to start serial monitor 
+  Serial.begin(9600);
+
+  delay(2000);
+
+  //  Set ultrasonic sensor Pins
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+
+// set LED pins as output 
+  pinMode(led1, OUTPUT);
+  pinMode(led2, OUTPUT);
+
+// Keep LED OFF as setup
+  digitalWrite(led1, LOW);
+  digitalWrite(led2, LOW);
+
+
+  
+  // Wi-Fi connection
+ 
+
+  Serial.println("Connecting to Wi-Fi...");
+// keep trying untill wifi is connected 
+  while (WiFi.begin(ssid, password) != WL_CONNECTED) {
+
+    Serial.print(".");
+    delay(3000);
+  }
+
+  Serial.println();
+  Serial.println("Wi-Fi connected!");
+
+// display the arduino ip address
+  Serial.print("IP address: ");
+  Serial.println(WiFi.localIP());
+
+
+ 
+  // MQTT setup
+  // set MQTT broker and port
+ mqttClient.setServer(mqttServer, mqttPort);
+  mqttClient.setCallback(mqttCallback);
+
+  reconnectMQTT();
+}
+
+
+
+// Main loop
+
+void loop() {
+
+  // Make sure MQTT stays connected
+  if (!mqttClient.connected()) {
+    reconnectMQTT();
+  }
+
+  mqttClient.loop();
+
+
+  // Read distance from ultrasonic sensor
+  float distance = getDistance();
+
+// continue only a valid distance is received 
+  if (distance > 0) {
+
+// display distance on serial monitor 
+    Serial.print("Distance: ");
+    Serial.print(distance);
+    Serial.println(" cm");
+
+
+    
+    // WAVE detection 
+    // Hand between 10 and 25 cm
+   
+
+    if (distance >= 10 && distance <= 25) {
+
+      if (millis() - lastDetection > detectionDelay) {
+
+        Serial.println("WAVE detected");
+
+        mqttClient.publish(waveTopic, myName);
+
+        Serial.println("Published to ES/Wave");
+
+        lastDetection = millis();
+      }
+    }
+
+
+    
+    // PAT detection 
+    // Hand closer than 10 cm
+    
+
+    else if (distance > 0 && distance < 10) {
+
+// check the detection delay
+      if (millis() - lastDetection > detectionDelay) {
+
+        Serial.println("PAT detected");
+
+// publish PAT message to MQTT
+        mqttClient.publish(patTopic, myName);
+
+        Serial.println("Published to ES/Pat");
+
+// save the detection time 
+        lastDetection = millis();
+      }
+    }
+  }
+
+// small delay before the next sensor reading
+  delay(100);
+}
