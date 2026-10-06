@@ -1,0 +1,37 @@
+// variable declaration 
+int button = 2;  // Digital pin for push button
+int porch_led = 12;  // Digital pin for Porch LED
+int Hallway_led = 11;  // Digital pin for Hallway LED
+
+int buttonState = 0;   // To temporarily store the reading of the button
+
+void setup() 
+{
+  pinMode(button, INPUT_PULLUP); // Using pin 2 as an input
+  pinMode(porch_led, OUTPUT);   // Used for Output 
+  pinMode(Hallway_led, OUTPUT);  // Used for Output 
+}
+
+void loop()
+{
+  buttonState = digitalRead(button); // Saves either HIGH or LOW into buttonState
+
+  if (buttonState == LOW)
+  {
+    digitalWrite(porch_led, HIGH);
+    digitalWrite(Hallway_led, HIGH);
+
+    delay(30000);
+
+    digitalWrite(porch_led, LOW); // First porch led will turn off after this delay
+
+    delay(30000);
+
+    digitalWrite(Hallway_led, LOW); // Hallway Led will turn off after this delay 
+  }
+  else // Both Leds will remain off
+  {
+    digitalWrite(porch_led, LOW);
+    digitalWrite(Hallway_led, LOW);
+  }
+}
