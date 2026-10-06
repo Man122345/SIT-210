@@ -1,0 +1,73 @@
+import tkinter as tk
+import RPi.GPIO as GPIO
+
+// pin configuration (BCM numbering)
+// each room has one GPIO pin for its LED
+LEDS = {
+    "living_room": 17,
+    "bathroom": 27,
+    "closet": 22
+}
+
+// Set GPIO to use BCM pin numbers 
+GPIO.setmode(GPIO.BCM)
+
+// Set all LED pins as output and here initially, all LEds are off
+for pin in LEDS.values():
+    GPIO.setup(pin, GPIO.OUT)
+    GPIO.output(pin, GPIO.LOW)
+
+// Function to control the selected room light 
+def switch_led():
+
+// To be room selected by the user 
+    chosen = selected_room.get()
+
+    // to check each room
+    for room, pin in LEDS.items():
+    // To turn ON the selected room LED
+        if room == chosen:
+            GPIO.output(pin, GPIO.HIGH)
+            // To turn OFF all the other LEDs
+        else:
+            GPIO.output(pin, GPIO.LOW)
+
+// to safely close the application
+def close_app():
+
+// To reset all GPIO pins
+    GPIO.cleanup()
+
+    // To close the GUI window
+    root.destroy()
+
+// To create the main GUI window
+root = tk.Tk()
+
+// To set the window title 
+root.title("Room Light Controller")
+
+// To set the window size
+root.geometry("300x250")
+
+// variables used to store the selected room 
+selected_room = tk.StringVar(value="none")
+
+// to display the headings 
+tk.Label(root, text="Select Light to Turn ON:", font=("Arial", 12)).pack(pady=10)
+
+// Radio Button for living room
+tk.Radiobutton(root, text="Living Room", variable=selected_room, value="living_room", command=switch_led).pack(anchor="w", padx=30)
+// Radio Button for Bathroom
+tk.Radiobutton(root, text="Bathroom", variable=selected_room, value="bathroom", command=switch_led).pack(anchor="w", padx=30)
+// Radio Button for Closet
+tk.Radiobutton(root, text="Closet", variable=selected_room, value="closet", command=switch_led).pack(anchor="w", padx=30)
+
+// Exit Button to close  application
+tk.Button(root, text="Exit", command=close_app, bg="red", fg="white", width=10).pack(pady=20)
+
+// Run the cleanup function when the window is closed 
+root.protocol("WM_DELETE_WINDOW", close_app)
+
+// To start the GUI application
+root.mainloop()
