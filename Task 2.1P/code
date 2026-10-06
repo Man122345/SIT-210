@@ -1,0 +1,101 @@
+#include <WiFiNINA.h>
+#include <ThingSpeak.h>
+#include <DHT.h>
+#include <Wire.h>
+#include <BH1750.h>
+
+// Wi-Fi Credentials
+char ssid[] = "Manshant's S25";       
+char pass[] = "mmmmmmmm";    
+
+// ThingSpeak Channel details 
+unsigned long myChannelNumber = 3463196;             
+const char * myWriteAPIKey = "S6E8O4DGH8CF9I75";  
+
+// here DH11 sensor is connected to digital pin 2 
+#define DHTPIN 2   
+#define DHTTYPE DHT11    
+
+// Create object for the sensor 
+DHT dht(DHTPIN, DHTTYPE);
+BH1750 lightMeter;
+
+// To create wifi client for ThingkSpeak 
+WiFiClient client;
+
+void setup() {
+  // To start serial communication 
+  Serial.begin(9600);
+
+  // To wait for the serial Monitor 
+  while (!Serial) { ; }
+
+  Wire.begin();        
+  lightMeter.begin();  // To start BH1750 light sensor  
+  dht.begin();         
+  
+  ThingSpeak.begin(client); // To start thingspeak
+
+  // Initial Wi-Fi Connection
+  Serial.print("Connecting to Wi-Fi");
+  while (WiFi.status() != WL_CONNECTED) {
+    WiFi.begin(ssid, pass);
+    delay(5000);
+    Serial.print(".");
+  }
+  Serial.println("\nConnected to Wi-Fi successfully!");
+}
+
+void loop() {
+  // Reconnect Wi-Fi if disconnected
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.print("Reconnecting to Wi-Fi");
+    while (WiFi.status() != WL_CONNECTED) {
+      WiFi.begin(ssid, pass);
+      delay(5000);
+      Serial.print(".");
+    }
+    Serial.println("\nConnected to Wi-Fi successfully!");
+  }
+
+  // Read Temperature from sensor 
+  float currentTemp = dht.readTemperature();
+
+  // check that temperature reading is valid or not
+  if (isnan(currentTemp)) {
+    Serial.println("Failed to read from DHT11 sensor!");
+    currentTemp = 0.0;
+  }
+
+  // Read Light Intensity
+  float currentLux = lightMeter.readLightLevel();
+
+  // check that light sensor reading is valid or not
+  if (currentLux < 0) {
+    Serial.println("Error reading from BH1750 sensor!");
+    currentLux = 0.0;
+  }
+
+  // Display Readings
+  Serial.print("Temperature: ");
+  Serial.print(currentTemp);
+  Serial.print(" °C | Light Intensity: ");
+  Serial.print(currentLux);
+  Serial.println(" lx");
+
+  // Send Data to ThingSpeak
+  ThingSpeak.setField(1, currentTemp);
+  ThingSpeak.setField(2, currentLux);
+
+  int responseCode = ThingSpeak.writeFields(myChannelNumber, myWriteAPIKey);
+  if (responseCode == 200) {
+    Serial.println("Data successfully sent to ThingSpeak!");
+  } else {
+    Serial.print("Error sending data. HTTP response code: ");
+    Serial.println(responseCode);
+  }
+
+  // Wait 30 seconds before next update
+  delay(30000);
+}
+
