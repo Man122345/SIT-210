@@ -1,0 +1,143 @@
+#include <WiFiNINA.h>  // library used to connect arduino to wifi
+#include <ArduinoMqttClient.h>  // library used for MQTT communication
+#include <Wire.h>.  // library used for I2C communication
+#include <BH1750.h>. // to control BH1750 light sensor
+
+const char ssid[] = "Manshant's S25";          // network name 
+const char pass[] = "mmmmmmmm";      // network password
+
+// HiveMQ Cloud Settings
+const char broker[]     = "241a4feaff6f4389a9d4dccf525ac8be.s1.eu.hivemq.cloud"; // broker address
+const int  port         = 8883;   // MQTT port
+const char mqtt_user[]  = "Manshant";  // HiveMQ username
+const char mqtt_pass[]  = "Hive@123456";  // HiveMQ password
+
+const char topic[]      = "terrarium/sunlight/status";  // topic where sunlight status is published
+const float SUNLIGHT_THRESHOLD = 500.0; // Lux threshold for direct sunlight
+
+WiFiSSLClient wifiClient; // to create a secure wifi connection
+MqttClient mqttClient(wifiClient); // to create MQTT client
+BH1750 lightMeter; // to create BH1750 light sensor 
+
+bool sunlightActive = false;   // store the current sunlight status
+unsigned long lastReadTime = 0;  // to store time of last sensor reading
+const unsigned long readInterval = 2000; // Check sensor every 2 seconds
+
+void setup() {
+    // start serial monitor 
+  Serial.begin(9600);
+  while (!Serial) {
+    ; // Wait for Serial Monitor to open 
+  }
+// display the starting message 
+  Serial.println("\n--- Terrarium Sunlight Monitor Starting ---");
+
+  // start I2C communication and BH1750 Sensor
+  Wire.begin();
+
+  // check if BH1750 sensor is working or not 
+  if (lightMeter.begin(BH1750::CONTINUOUS_HIGH_RES_MODE)) {
+    Serial.println("[BH1750] Sensor initialized successfully.");
+  } else {
+    Serial.println("[BH1750] Error: Could not find BH1750 sensor. Check wiring!");
+  }
+
+  // Connect arduino to Wi-Fi
+  connectWiFi();
+
+  // Set MQTT Credentials
+  mqttClient.setUsernamePassword(mqtt_user, mqtt_pass);
+}
+
+void loop() {
+  // Keep Wi-Fi and MQTT connected
+  if (WiFi.status() != WL_CONNECTED) {
+    connectWiFi();
+  }
+  // check if MQTT is still connected
+  if (!mqttClient.connected()) {
+    connectMQTT();
+  }
+// keep MQTT connection active
+  mqttClient.poll();
+
+  // to check current time 
+  unsigned long currentMillis = millis();
+  // check the sensor in every 2 seconds
+  if (currentMillis - lastReadTime >= readInterval) {
+    // to save the current reading time 
+    lastReadTime = currentMillis;
+
+    float lux = lightMeter.readLightLevel(); // read the light level in lux
+
+    if (lux < 0) {.  // check if sensor reading is valid or not 
+      Serial.println("[BH1750] Read error.");
+      return;  // stop this loop cycle if there is an error
+    }
+
+// display the current light level 
+    Serial.print("Current Light Level: ");
+    Serial.print(lux);
+    Serial.println(" lx");
+
+    // check that sunlight has increased above the threshold or not
+    if (lux >= SUNLIGHT_THRESHOLD && !sunlightActive) {
+      sunlightActive = true; // update the sunlight status
+      Serial.println(">> Alert: Sunlight Started! Publishing message...");
+      publishMQTT("SUNLIGHT_START");  // send the start message 
+    }
+    // check that sunlight has dropped below the threshold value or not 
+    else if (lux < SUNLIGHT_THRESHOLD && sunlightActive) {
+      sunlightActive = false; // update the sunlight status 
+      Serial.println(">> Alert: Sunlight Stopped! Publishing message...");
+      publishMQTT("SUNLIGHT_STOP"); // send the stop message 
+    }
+  }
+}
+
+// to connect the arduino to wifi
+void connectWiFi() {
+  Serial.print("Connecting to Wi-Fi: ");
+  Serial.println(ssid);
+
+  while (WiFi.status() != WL_CONNECTED) {  // keep trying untill wifi is connected 
+    WiFi.begin(ssid, pass);
+    delay(4000); // wait before trying again 
+    Serial.print(".");
+  }
+
+// display the successful connection message 
+  Serial.println("\nWi-Fi connected successfully!");
+  Serial.print("IP Address: "); // display the arduino IP address
+  Serial.println(WiFi.localIP());
+}
+
+void connectMQTT() {            // function used to connect to HiveMQ cloud 
+  Serial.print("Connecting to HiveMQ Cloud broker: ");
+  Serial.println(broker);
+
+
+// keep trying unrill MQTT connection is successful
+  while (!mqttClient.connect(broker, port)) {
+    // display the MQTT connection error
+    Serial.print("MQTT connection failed! Error code = ");
+    Serial.println(mqttClient.connectError());
+    delay(5000); // wait before trying again 
+  }
+
+// display the successful MQTT connection 
+  Serial.println("Connected to HiveMQ Cloud broker successfully!");
+}
+
+// function used to publish a message to MQTT 
+void publishMQTT(const char* payload) {
+
+    // start a new MQTT message 
+  mqttClient.beginMessage(topic);
+
+  //  add message content
+  mqttClient.print(payload);
+
+  // send the message 
+  mqttClient.endMessage();
+}
